@@ -192,7 +192,12 @@ func _rodar() -> void:
 		await matar_inimigos()
 	checar(a.estado == 2, "A: puzzle ativo depois do combate")
 	checar(a.get_node("Puzzle").demonstrado, "A: cena curta mostra o que fazer (sem texto)")
-	checar(fase.get_node("HUD/Aviso").visible, "A: aviso em pictogramas aparece")
+	# o resumo em ícones aparece no fim da cena curta
+	for _i in 40:
+		if fase.get_node("HUD/Aviso").visible:
+			break
+		await esperar(0.2)
+	checar(fase.get_node("HUD/Aviso").visible, "A: aviso em pictogramas aparece (depois da cena)")
 	await esperar(1.0)
 	await foto("20_demo_estatuas")
 	await esperar(3.0)
@@ -229,6 +234,21 @@ func _rodar() -> void:
 	checar(teseu.vida == 8, "vencer combate cura 2 corações (vida=%d meios)" % teseu.vida)
 	checar(jogo.puzzles_concluidos.size() == 1, "combate não conta como enigma")
 	checar_sorteio(b, "B")
+	# ânforas quebráveis: no máximo 3 por sala, 40% de meio coração
+	var anforas := b.get_children().filter(func(n): return n is AnforaQuebravel)
+	checar(anforas.size() >= 1 and anforas.size() <= 3, "B: %d ânforas quebráveis (máx. 3)" % anforas.size())
+	checar(anforas.all(func(a): return is_equal_approx(a.chance_meio_coracao, 0.4)), "ânforas: 40% de chance de meio coração")
+	var anf_t: Node = anforas[0]
+	anf_t.chance_meio_coracao = 1.0
+	teseu.vida = 5
+	anf_t.quebrar()
+	await esperar(0.7)
+	var mc := get_first_node_in_group("meio_coracao") as Node3D
+	checar(mc != null, "ânfora quebrada solta o meio coração")
+	if mc:
+		teseu.global_position = mc.global_position
+		await esperar(0.3)
+		checar(teseu.vida == 6, "pegar o meio coração cura 1 meio (vida=%d)" % teseu.vida)
 	await ir(sala("D"))
 	await matar_inimigos()
 	await ir(b)
@@ -524,6 +544,10 @@ func _tela_titulo() -> void:
 	await esperar(0.3)
 	checar(t.get_node("UI/Creditos").visible and not t.get_node("UI/Principal").visible, "créditos abrem")
 	await foto("00b_creditos")
+	checar(t.get_node("UI/Creditos/Caixa/Coluna/Rolagem") is ScrollContainer, "créditos com rolagem (não saem da tela)")
+	checar(t._botoes_qualidade.size() == 3, "3 níveis de qualidade (baixa, média, alta)")
+	t._definir_qualidade("media")
+	checar(Config.qualidade == "media" and not t.get_node("TiltShift").visible, "qualidade média: sem tilt-shift")
 	t._voltar()
 	var q0 := Config.qualidade
 	t._trocar_qualidade()
@@ -531,7 +555,7 @@ func _tela_titulo() -> void:
 	checar(t.get_node("TiltShift").visible == (Config.qualidade == "alta"), "qualidade baixa desliga o tilt-shift")
 	if Config.qualidade == "baixa":
 		await foto("00c_titulo_qualidade_baixa")
-	t._trocar_qualidade()
+	t._definir_qualidade("alta")
 	t._voltar()
 	t.queue_free()
 	await esperar(0.3)

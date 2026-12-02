@@ -1,7 +1,8 @@
 class_name Braseiro
 extends Node3D
 ## Braseiro com um símbolo (sol, lua, onda, raio). Acende ao interagir.
-## O símbolo aparece na estela e grande no chão, e a chama acende na cor dele.
+## O símbolo aparece só grande no chão (a plaquinha em cima do braseiro
+## poluía a mesa), e a chama acende na cor dele.
 
 signal aceso(braseiro: Braseiro)
 
@@ -38,6 +39,14 @@ func _ready() -> void:
 	_fogo = find_child("Fogo", true, false) as Node3D
 	_luz = find_child("Luz", true, false) as OmniLight3D
 	_brasas = find_child("Brasas", true, false) as MeshInstance3D
+	# sem a estela (pilarzinho com a placa) em cima do braseiro: o símbolo
+	# fica só no chão
+	var estela := get_node_or_null("Estela") as Node3D
+	if estela:
+		estela.visible = false
+	var forma_estela := find_child("FormaEstela", true, false) as CollisionShape3D
+	if forma_estela:
+		forma_estela.disabled = true
 	_montar_simbolo()
 	apagar(true)
 
@@ -52,7 +61,10 @@ func _montar_simbolo() -> void:
 	var estela := find_child("SuporteSimbolo", true, false) as Node3D
 	# placa deitada no chão, na frente do braseiro (lida de cima pela câmera)
 	var chao := find_child("SuporteChao", true, false) as Node3D
-	for suporte in [estela, chao]:
+	if estela:
+		for c in estela.get_children():
+			c.queue_free()
+	for suporte in [chao]:
 		if suporte == null or cena == null:
 			continue
 		for c in suporte.get_children():
@@ -133,11 +145,22 @@ func piscar_dica() -> void:
 	_cor_brasas(cor(), 3.0)
 	if _luz:
 		_luz.visible = true
-	await get_tree().create_timer(0.45).timeout
+	# a chama sobe na cor do símbolo e baixa (só as brasas acendendo era
+	# discreto demais e passava despercebido)
+	if _fogo:
+		_fogo.visible = true
+		_fogo.scale = Vector3.ONE * 0.1
+		var tw := create_tween()
+		tw.tween_property(_fogo, "scale", Vector3.ONE * 1.15, 0.18).set_trans(Tween.TRANS_BACK)
+		tw.tween_interval(0.3)
+		tw.tween_property(_fogo, "scale", Vector3.ONE * 0.05, 0.2)
+	await get_tree().create_timer(0.7).timeout
 	if not esta_aceso:
 		_cor_brasas(Color("#2e211b"), 0.0)
 		if _luz:
 			_luz.visible = false
+		if _fogo:
+			_fogo.visible = false
 
 
 func piscar_erro() -> void:

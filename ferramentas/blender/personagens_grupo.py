@@ -305,6 +305,69 @@ def clava(esq):
     cl.parent = esq
 
 
+def fechar_mao(corpo):
+    """Fecha a mão direita do Minotauro em volta do cabo do machado.
+    A malha veio com a mão aberta (pose T, palma para a frente, dedos para -X).
+    1) cada dedo enrola no plano (direção do dedo, eixo Y) em volta de um
+       cilindro do tamanho do cabo (raio RG), na frente da palma;
+    2) a mão inteira gira 90° no eixo X (pulso), para a palma ficar para baixo
+       e o cabo apontar para a frente (-Y), como o machado já estava."""
+    M = corpo.matrix_world
+    Mi = M.inverted()
+    Y_FRENTE, RG = 0.011, 0.017
+    # (base, ponta, ganho, ângulo máximo, raio extra) no plano XZ, metros
+    dedos = [((-0.420, 0.635), (-0.468, 0.650), 2.4, 3.6, 0.0),
+             ((-0.432, 0.605), (-0.483, 0.604), 2.4, 3.6, 0.0),
+             ((-0.428, 0.578), (-0.467, 0.560), 2.4, 3.6, 0.0),
+             ((-0.410, 0.560), (-0.435, 0.533), 2.4, 3.6, 0.0),
+             ((-0.390, 0.655), (-0.418, 0.687), 1.0, 1.25, 0.02)]  # polegar
+    prep = []
+    for b, t, g, tmax, extra in dedos:
+        K = Vector((b[0], 0.0, b[1]))
+        u = Vector((t[0] - b[0], 0.0, t[1] - b[1]))
+        L = u.length
+        u.normalize()
+        n = Vector((-u.z, 0.0, u.x))
+        prep.append((K, u, n, L, g, tmax, extra))
+    for v in corpo.data.vertices:
+        p = M @ v.co
+        if p.x > -0.372:
+            continue
+        # dedo mais próximo (distância ao segmento no plano XZ)
+        melhor, dmin = None, 0.02
+        for K, u, n, L, g, tmax, extra in prep:
+            d = Vector((p.x, 0.0, p.z)) - K
+            a = max(-0.01, min(L + 0.01, d.dot(u)))
+            dist = (d - u * a).length
+            if dist < dmin:
+                melhor, dmin = (K, u, n, g, tmax, extra), dist
+        if melhor:
+            K, u, n, g, tmax, extra = melhor
+            d = Vector((p.x, 0.0, p.z)) - K
+            a, w = d.dot(u), d.dot(n)
+            if a > 0:
+                rg = RG + extra
+                h = max(0.0, p.y - Y_FRENTE)
+                th = min(a / (rg + 0.016) * g, tmax)
+                R = rg + h
+                q = K + u * (R * math.sin(th)) + n * w
+                p = Vector((q.x, Y_FRENTE - rg + R * math.cos(th), q.z))
+        # giro do pulso (suave entre x = -0.355 e -0.375)
+        k = max(0.0, min(1.0, (-0.355 - p.x) / 0.02))
+        k = k * k * (3 - 2 * k)
+        ang = math.radians(90) * k
+        y0, z0 = 0.028, 0.605
+        dy, dz = p.y - y0, p.z - z0
+        p = Vector((p.x, y0 + dy * math.cos(ang) - dz * math.sin(ang),
+                    z0 + dy * math.sin(ang) + dz * math.cos(ang)))
+        v.co = Mi @ p
+    corpo.data.update()
+
+
+# posição do cabo dentro do punho fechado (depois do giro do pulso)
+PUNHO_MINOTAURO = Vector((-0.426, 0.015, 0.571))
+
+
 def machado(esq):
     """Machado de duas lâminas na mão direita do Minotauro (100% no osso MaoD).
     Na pose T o cabo aponta para a frente e um pouco para cima."""
@@ -358,7 +421,7 @@ def machado(esq):
     # cabo (eixo +Z) -> para a frente (-Y) na pose T; a inclinação para
     # cima vem da rotação da mão (MaoD) nas animações
     m.rotation_euler = (math.radians(90), 0, 0)
-    m.location = mao
+    m.location = PUNHO_MINOTAURO if "fechou_mao" in esq else mao
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     gr = m.vertex_groups.new(name="MaoD")
     gr.add([v.index for v in m.data.vertices], 1.0, "REPLACE")
@@ -660,6 +723,8 @@ def montar(nome):
         clava(esq)
         anim_minitaurinho(esq)
     elif nome.startswith("minotauro"):
+        fechar_mao(corpo)
+        esq["fechou_mao"] = True
         pintar_pesos_calor(corpo, esq, nome)
         machado(esq)
         anim_minotauro(esq)

@@ -120,6 +120,7 @@ func _ready() -> void:
 			sortear_destinos(a)
 			_aplicar_tilt(a)
 			_montar_tutorial(a)
+	_anforas_quebraveis()
 	_montar_labirinto()
 	_montar_corredores()
 	Som.musica("exploracao", 1.5)
@@ -294,7 +295,7 @@ func _abertura() -> void:
 		luz_vermelha.light_color = Color(1.0, 0.18, 0.1)
 		luz_vermelha.omni_range = 7.0
 		luz_vermelha.light_energy = 5.0
-		luz_vermelha.visible = Config.qualidade == "alta"
+		luz_vermelha.visible = Config.qualidade != "baixa"
 		mino.add_child(luz_vermelha)
 		luz_vermelha.position = Vector3(0, 1.6, -2.2)
 		if not _pular:
@@ -779,8 +780,13 @@ func sala_combate_vencida(sala: Node) -> void:
 func reiniciar_sala_atual() -> void:
 	if get_tree().paused:
 		get_tree().paused = false
-	if sala_atual == null or not sala_atual.has_method("reiniciar"):
-		avisar(["reiniciar", "errado"], 1.6)
+	if sala_atual == null or not sala_atual.has_method("reiniciar") or _sala_concluida(sala_atual):
+		# nada para recomeçar aqui (sala do início, sala já vencida, labirinto):
+		# o Teseu volta para a porta por onde chegou (serve para desatolar)
+		if _jogador:
+			_jogador.global_position = checkpoint
+			_jogador.velocity = Vector3.ZERO
+		avisar(["reiniciar", "teseu"], 1.4)
 		return
 	var sala := sala_atual
 	sala.reiniciar()
@@ -789,6 +795,12 @@ func reiniciar_sala_atual() -> void:
 		_jogador.velocity = Vector3.ZERO
 	avisar(["reiniciar"], 1.6)
 	sala.iniciar()
+
+
+func _sala_concluida(sala: Node) -> bool:
+	if sala.has_method("esta_concluida"):
+		return sala.esta_concluida()
+	return false
 
 
 func reiniciar_jogo() -> void:
@@ -984,6 +996,14 @@ func _final() -> void:
 		var tw2 := create_tween()
 		tw2.tween_property(ariadne, "global_position", perto, 0.7).set_trans(Tween.TRANS_SINE)
 		tw2.tween_callback(func(): ariadne.set("andando", 0.0))
+		await tw2.finished
+	# os dois viram de frente para a câmera (3/4, um olhando para o outro):
+	# antes a Ariadne falava de costas para quem joga
+	if ariadne and not _pular:
+		_virar_para_camera(ariadne, ariadne, _jogador.global_position, 0.8)
+		var vis_t := _jogador.get_node_or_null("Visual") as Node3D
+		if vis_t:
+			_virar_para_camera(vis_t, _jogador, ariadne.global_position, 0.7)
 	# PANTOMIMA do final
 	#   Ariadne: "você voltou!"   Teseu: "e trouxe todos!"
 	#   Ariadne: "vamos embora de navio"
@@ -1142,6 +1162,49 @@ func _montar_tutorial(inicio: Node3D) -> void:
 		(anf as Node3D).position = pos
 		anf.add_to_group("anfora_tutorial")
 		anf.quebrada.connect(_ao_quebrar_anfora)
+
+
+## Todas as ânforas decorativas das outras salas (enigmas, início, arena)
+## também quebram e podem soltar meio coração (as das salas de combate a
+## própria Sala sorteia, no máximo 3).
+func _anforas_quebraveis() -> void:
+	var script_anfora := load("res://scripts/salas/anfora_quebravel.gd")
+	var cena := load("res://cenas/objetos/anfora.tscn") as PackedScene
+	if cena == null:
+		return
+	for a in _areas():
+		if a.tipo == "combate":
+			continue
+		for n in a.find_children("Anfora*", "", true, false):
+			if n is AnforaQuebravel or not n is StaticBody3D:
+				continue
+			var nova := cena.instantiate()
+			nova.set_script(script_anfora)
+			nova.set("chance_meio_coracao", 0.4)
+			var pai := n.get_parent()
+			pai.add_child(nova)
+			(nova as Node3D).transform = (n as Node3D).transform
+			nova.name = "AnforaQuebravel"
+			pai.remove_child(n)
+			n.queue_free()
+
+
+## Gira `no` (eixo Y, frente = +Z) para ficar entre "olhando para `outro`"
+## e "de frente para a câmera" (mistura 1 = totalmente para a câmera).
+func _virar_para_camera(no: Node3D, corpo: Node3D, outro: Vector3, mistura: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var p := corpo.global_position
+	var a_outro := atan2(outro.x - p.x, outro.z - p.z)
+	var a_cam := atan2(cam.global_position.x - p.x, cam.global_position.z - p.z)
+	var alvo := lerp_angle(a_outro, a_cam, mistura)
+	# rotation.y é local: desconta o giro do pai
+	var pai := no.get_parent() as Node3D
+	if pai:
+		alvo -= pai.global_rotation.y
+	var tw := create_tween()
+	tw.tween_property(no, "rotation:y", no.rotation.y + angle_difference(no.rotation.y, alvo), 0.35)
 
 
 func _ao_quebrar_anfora() -> void:

@@ -4,8 +4,13 @@ extends StaticBody3D
 ## Espaço aparece em cima dela (HUD) e o jogador aprende a atacar fazendo,
 ## como na primeira fase do Angry Birds, sem ler nada.
 
+## Nas salas de combate as ânforas quebram e podem soltar meio coração.
+
 signal quebrada
 
+## Chance de soltar meio coração (0 nas ânforas do tutorial; 0,4 nas salas
+## de combate).
+var chance_meio_coracao := 0.0
 var _quebrada := false
 
 
@@ -25,4 +30,12 @@ func quebrar() -> void:
 	var tw := create_tween()
 	tw.tween_property(self, "scale", Vector3(1.3, 0.25, 1.3), 0.08)
 	tw.tween_callback(queue_free)
+	if chance_meio_coracao > 0.0 and randf() < chance_meio_coracao:
+		var coracao := MeioCoracao.new()
+		coracao.name = "MeioCoracao"
+		get_parent().add_child(coracao)
+		# cai para o meio da sala (perto da parede ficava dentro do muro)
+		var sala := get_parent() as Node3D
+		var centro := sala.global_position if sala else Vector3.INF
+		coracao.sair_do_vaso(global_position + Vector3.UP * 0.4, centro)
 	quebrada.emit()

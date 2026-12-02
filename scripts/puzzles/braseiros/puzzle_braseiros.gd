@@ -130,8 +130,8 @@ func _roteiro_demo(cam: Camera3D) -> void:
 			i += 1
 			await _esperar(0.38)
 	var braseiros := filhos_no_grupo("braseiro")
-	_focar(cam, _centro(braseiros), 0.85)
-	await _esperar(0.45)
+	_focar(cam, _centro(braseiros), 1.0)
+	await _esperar(0.6)
 	for i in ordem.size():
 		if _pulou:
 			break
@@ -140,5 +140,5 @@ func _roteiro_demo(cam: Camera3D) -> void:
 				b.piscar_dica()
 				Efeitos.faisca(b.global_position + Vector3.UP * 1.2, b.cor())
 		Som.tocar("sino", -3.0, 0.0, TONS[mini(i, 3)])
-		await _esperar(0.5)
+		await _esperar(0.75)
 	await _esperar(0.4)

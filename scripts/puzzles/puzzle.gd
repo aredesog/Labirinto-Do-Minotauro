@@ -74,11 +74,15 @@ func demonstrar() -> void:
 	if hud and hud.has_method("cinema_tom"):
 		hud.cinema_tom(Color(1.0, 0.97, 0.92), 1.0, 0.4, 0.1)
 	if jogo:
-		jogo.avisar(icones_dica(), 3.6)
 		jogo.cinematica.emit(true)
 	if teseu and teseu.has_method("definir_controle"):
 		teseu.definir_controle(false)
 	await _roteiro_demo(cam)
+	# o resumo em ícones aparece DEPOIS da cena: durante a cena a faixa de
+	# aviso no alto da tela cobria os objetos de cima (ex.: os 2 braseiros
+	# de trás, que piscavam escondidos atrás dela)
+	if jogo:
+		jogo.avisar(icones_dica(), 3.6)
 	for n in _efeitos_demo:
 		if is_instance_valid(n):
 			n.queue_free()

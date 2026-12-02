@@ -73,6 +73,13 @@ const ESPADA_DESCANSO := Vector3(0.45, -1.05, 0.0)
 @onready var _novelo: Node3D = get_node_or_null("Visual/Novelo")
 @onready var _escudo: Node3D = get_node_or_null("Visual/Escudo")
 var _anim: AnimTeseu
+## O novelo acompanha o corpo animado (quica, ginga e inclina junto) e rola
+## para a frente quando o Teseu anda — antes ele ficava parado no ar.
+var _corpo: Node3D
+var _corpo_repouso := Transform3D.IDENTITY
+var _novelo_base := Vector3.ZERO
+var _novelo_giro := 0.0
+var _novelo_balanco := 0.0
 ## Lugar do escudo no braço (muda de lado no modelo novo: lá a espada fica
 ## na mão esquerda, então o escudo vai para o braço direito).
 var _escudo_braco: Array = ESCUDO_BRACO
@@ -89,6 +96,10 @@ func _ready() -> void:
 	if _visual:
 		_trocar_modelo_se_houver()
 		_anim = AnimTeseu.new(_visual)
+		_corpo = _visual.get_node_or_null("Corpo") as Node3D
+		if _corpo and _novelo:
+			_corpo_repouso = _corpo.transform
+			_novelo_base = _novelo.position
 	if _espada:
 		_espada.rotation = ESPADA_DESCANSO
 	await get_tree().process_frame
@@ -333,6 +344,24 @@ func _animar(delta: float) -> void:
 		# braço da espada: sobe e desce acompanhando o arco do golpe
 		_anim.posar_braco(_anim.braco_d, -1.9 if _golpe > 0.14 else -0.6, delta, 30.0)
 	_anim.atualizar(delta, clampf(h / velocidade, 0.0, 1.0))
+	_animar_novelo(delta, h)
+
+
+func _animar_novelo(delta: float, h: float) -> void:
+	if _novelo == null or _corpo == null:
+		return
+	# mesma deformação do corpo (posição do quique/ginga/inclinação)
+	var mov := _corpo.transform * _corpo_repouso.affine_inverse()
+	var k := clampf(h / velocidade, 0.0, 1.0)
+	# rola para a frente conforme anda e balança um pouco atrasado
+	_novelo_giro += h * delta * 4.0
+	_novelo_balanco = lerpf(_novelo_balanco, k, 6.0 * delta)
+	var balanco := sin(Time.get_ticks_msec() * 0.012) * 0.12 * _novelo_balanco
+	_novelo.position = mov * (_novelo_base + Vector3(0, absf(balanco) * 0.08, 0.03 * _novelo_balanco))
+	var giro := Basis(Vector3.RIGHT, -_novelo_giro)
+	var inclina := Basis(Vector3.FORWARD, balanco)
+	var esc := _novelo.scale
+	_novelo.basis = (mov.basis.orthonormalized() * inclina * giro).scaled(esc)
 
 
 ## O escudo pega o golpe? (direcao = para onde o golpe empurra o Teseu)

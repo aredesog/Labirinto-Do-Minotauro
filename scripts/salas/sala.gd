@@ -27,6 +27,17 @@ enum Estado { ESPERANDO, COMBATE, PUZZLE, CONCLUIDA }
 ## Meios corações recuperados ao vencer uma sala de combate.
 @export var cura_ao_vencer: int = 4
 
+## Ânforas quebráveis nas salas de combate (no máximo 3 por sala); cada uma
+## tem 40% de chance de soltar meio coração.
+@export_range(0, 3) var max_anforas: int = 3
+@export_range(0.0, 1.0) var chance_meio_coracao: float = 0.4
+
+const CENA_ANFORA := "res://cenas/objetos/anfora.tscn"
+const SCRIPT_ANFORA := "res://scripts/salas/anfora_quebravel.gd"
+## Cantos livres da sala onde as ânforas podem aparecer (espaço local).
+const CANTOS_ANFORA := [Vector3(-4.4, 0, -4.3), Vector3(4.4, 0, -4.3), Vector3(4.4, 0, 4.3),
+	Vector3(-4.4, 0, 4.3), Vector3(-4.4, 0, 0.0), Vector3(4.4, 0, 0.0)]
+
 var estado: Estado = Estado.ESPERANDO
 var visitas := 0
 var _vivos: Array[Node] = []
@@ -35,6 +46,8 @@ var _jogo: Node
 
 func _ready() -> void:
 	_jogo = get_tree().get_first_node_in_group("jogo")
+	if tipo == "combate":
+		_preparar_anforas()
 	var puzzle := _puzzle()
 	if puzzle:
 		puzzle.resolvido.connect(_ao_resolver_puzzle)
@@ -88,6 +101,8 @@ func _pedir_socorro() -> void:
 
 func iniciar() -> void:
 	visitas += 1
+	if tipo == "combate":
+		_repor_anforas()
 	estado = Estado.COMBATE
 	for p in portas():
 		p.ativar(false)
@@ -242,3 +257,63 @@ func _comemorar(celas: Array[Node]) -> void:
 		_jogo.cinematica.emit(false)
 	if teseu and int(teseu.get("vida")) > 0 and not (_jogo and _jogo.terminou):
 		teseu.definir_controle(true)
+
+
+# --------------------------------------------------------------------------
+# Ânforas quebráveis (salas de combate)
+# --------------------------------------------------------------------------
+var _lugares_anfora: Array[Vector3] = []
+
+
+## As ânforas decorativas da sala viram lugares possíveis para as quebráveis.
+func _preparar_anforas() -> void:
+	var ocupados: Array[Vector3] = []
+	for n in get_children():
+		if n is Node3D and (n.name.begins_with("Coluna") or n.name.begins_with("Ossos")):
+			ocupados.append((n as Node3D).position)
+	var candidatos: Array[Vector3] = []
+	for n in get_children():
+		if n.name.begins_with("Anfora") and not n is AnforaQuebravel:
+			candidatos.append((n as Node3D).position)
+			remove_child(n)
+			n.queue_free()
+	for c: Vector3 in CANTOS_ANFORA:
+		candidatos.append(c)
+	for c in candidatos:
+		var livre := true
+		for o in ocupados + _lugares_anfora:
+			if Vector2(c.x - o.x, c.z - o.z).length() < 1.2:
+				livre = false
+				break
+		if livre:
+			_lugares_anfora.append(c)
+
+
+## A cada luta a sala ganha ânforas novas (até max_anforas, contando as que
+## sobraram inteiras da visita anterior).
+func _repor_anforas() -> void:
+	if max_anforas <= 0 or _lugares_anfora.is_empty() or not ResourceLoader.exists(CENA_ANFORA):
+		return
+	var inteiras: Array[Node] = []
+	for n in get_children():
+		if n is AnforaQuebravel and n.is_in_group("quebravel"):
+			inteiras.append(n)
+	var quantas := mini(randi_range(2, max_anforas), _lugares_anfora.size()) - inteiras.size()
+	if quantas <= 0:
+		return
+	var livres := _lugares_anfora.filter(func(p: Vector3):
+		for a in inteiras:
+			if (a as Node3D).position.distance_to(p) < 0.5:
+				return false
+		return true)
+	livres.shuffle()
+	var cena := load(CENA_ANFORA) as PackedScene
+	var script_anfora := load(SCRIPT_ANFORA)
+	for i in mini(quantas, livres.size()):
+		var anf := cena.instantiate()
+		anf.set_script(script_anfora)
+		anf.name = "AnforaQuebravel"
+		anf.set("chance_meio_coracao", chance_meio_coracao)
+		add_child(anf)
+		(anf as Node3D).position = livres[i]
+		(anf as Node3D).rotation.y = randf() * TAU

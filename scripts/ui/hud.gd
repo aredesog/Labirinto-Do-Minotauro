@@ -528,7 +528,7 @@ func cinema(ligar: bool) -> void:
 	if _mat_cinema == null:
 		return
 	# qualidade baixa (PC fraco): sem filtro de tela, só as faixas pretas
-	if ligar and Config.qualidade != "alta":
+	if ligar and Config.qualidade == "baixa":
 		return
 	if _tw_cinema:
 		_tw_cinema.kill()

@@ -154,5 +154,15 @@ static func definir(ativo: bool) -> void:
 		_converter_tudo(_arvore.root)
 
 
+## Refaz os materiais (a qualidade mudou: o contorno some na "baixa").
+static func reaplicar() -> void:
+	if not ligado:
+		_cache.clear()
+		return
+	definir(false)
+	_cache.clear()
+	definir(true)
+
+
 static func materiais_convertidos() -> int:
 	return _convertidos.size()

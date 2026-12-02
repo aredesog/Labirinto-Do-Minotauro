@@ -3,15 +3,20 @@ extends RefCounted
 ## Opções do jogador (qualidade gráfica e volumes), salvas em user://config.cfg.
 ## Tudo estático: use Config.qualidade, Config.salvar() etc. de qualquer script.
 ##
-## Qualidade:
-##   "alta"  -> sombras suaves, luz das tochas, tilt-shift
+## Qualidade (3 níveis):
+##   "alta"  -> sombras suaves, luz das tochas, tilt-shift, antisserrilhado
+##   "media" -> luz das tochas e contorno toon, mas sombra mais simples,
+##              sem tilt-shift e sem antisserrilhado (meio-termo)
 ##   "baixa" -> pensada para GPU integrada (ex.: Radeon 610M): sombra simples,
 ##              só a chama das tochas brilha (sem luz dinâmica), sem tilt-shift
 ##              e a cena 3D renderizada em 85% da resolução.
 
 const ARQUIVO := "user://config.cfg"
 
+const NIVEIS := ["baixa", "media", "alta"]
+
 static var qualidade: String = "alta"
+static var tela_cheia: bool = false
 static var volume_musica: float = 0.8
 static var volume_efeitos: float = 1.0
 ## Mostra a cena da Ariadne no começo da partida (o teste automático desliga).
@@ -55,6 +60,9 @@ static func carregar() -> void:
 		qualidade = "baixa" if gpu_integrada() else "alta"
 		return
 	qualidade = cfg.get_value("video", "qualidade", qualidade)
+	if not qualidade in NIVEIS:
+		qualidade = "alta"
+	tela_cheia = cfg.get_value("video", "tela_cheia", tela_cheia)
 	volume_musica = cfg.get_value("audio", "musica", volume_musica)
 	volume_efeitos = cfg.get_value("audio", "efeitos", volume_efeitos)
 
@@ -71,6 +79,7 @@ static func gpu_integrada() -> bool:
 static func salvar() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("video", "qualidade", qualidade)
+	cfg.set_value("video", "tela_cheia", tela_cheia)
 	cfg.set_value("audio", "musica", volume_musica)
 	cfg.set_value("audio", "efeitos", volume_efeitos)
 	cfg.save(ARQUIVO)
@@ -95,14 +104,15 @@ static func aplicar_qualidade(cena: Node) -> void:
 	carregar()
 	var vp := cena.get_viewport()
 	var low := qualidade == "baixa"
+	var alta := qualidade == "alta"
 	if vp:
 		vp.scaling_3d_scale = 0.85 if low else 1.0
-		vp.msaa_3d = Viewport.MSAA_DISABLED if low else Viewport.MSAA_2X
-	RenderingServer.directional_shadow_atlas_set_size(2048 if low else 4096, true)
+		vp.msaa_3d = Viewport.MSAA_2X if alta else Viewport.MSAA_DISABLED
+	RenderingServer.directional_shadow_atlas_set_size(4096 if alta else 2048, true)
 	for n in cena.find_children("*", "DirectionalLight3D", true, false):
 		var sol := n as DirectionalLight3D
-		sol.shadow_blur = 0.6 if low else 2.0
-		sol.directional_shadow_max_distance = 26.0 if low else 40.0
+		sol.shadow_blur = 2.0 if alta else (1.2 if not low else 0.6)
+		sol.directional_shadow_max_distance = 40.0 if alta else (32.0 if not low else 26.0)
 	# tochas: na qualidade baixa só a chama emissiva fica (sem OmniLight)
 	for t in cena.get_tree().get_nodes_in_group("tocha"):
 		var luz := t.find_child("Luz", true, false) as Light3D
@@ -110,4 +120,16 @@ static func aplicar_qualidade(cena: Node) -> void:
 			luz.visible = not low
 	var tilt := cena.find_child("TiltShift", true, false) as CanvasLayer
 	if tilt:
-		tilt.visible = not low
+		tilt.visible = alta
+
+
+## Próximo nível de qualidade (baixa -> média -> alta -> baixa).
+static func proxima_qualidade() -> String:
+	return NIVEIS[(NIVEIS.find(qualidade) + 1) % NIVEIS.size()]
+
+
+static func aplicar_tela_cheia() -> void:
+	carregar()
+	var modo := DisplayServer.WINDOW_MODE_FULLSCREEN if tela_cheia else DisplayServer.WINDOW_MODE_WINDOWED
+	if DisplayServer.get_name() != "headless" and DisplayServer.window_get_mode() != modo:
+		DisplayServer.window_set_mode(modo)

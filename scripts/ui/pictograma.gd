@@ -11,7 +11,7 @@ extends RefCounted
 ##   minotauro minitauro teseu ariadne ateniense cela portal espada escudo
 ##   estatua placa chama espelho cristal luz coluna estrelas seta mais menos
 ##   certo errado reiniciar casa jogar pausa navio musica som qualidade_alta
-##   qualidade_baixa trofeu ajuda sair creditos olho setas tecla_espaco
+##   qualidade_media qualidade_baixa meio_coracao tela_cheia trofeu ajuda sair creditos olho setas tecla_espaco
 ##   simbolo_sol simbolo_lua simbolo_onda simbolo_raio (os 4 dos braseiros)
 ##   exclamacao choro usar tecla_shift tecla:<letra>  (ex.: "tecla:E", "tecla:Esc")  engrenagem voltar
 ##   num:<texto>  (números, ex.: "num:13/13" — algarismos são universais)
@@ -78,7 +78,10 @@ static func desenhar(ci: CanvasItem, nome: String, c: Vector2, r: float, alfa :=
 		"musica": _musica(ci, c, r)
 		"som": _som(ci, c, r)
 		"qualidade_alta": _qualidade(ci, c, r, 3)
+		"qualidade_media": _qualidade(ci, c, r, 2)
 		"qualidade_baixa": _qualidade(ci, c, r, 1)
+		"meio_coracao": _meio_coracao(ci, c, r)
+		"tela_cheia": _tela_cheia(ci, c, r)
 		"trofeu": _trofeu(ci, c, r)
 		"ajuda": _ajuda(ci, c, r)
 		"sair": _sair(ci, c, r)
@@ -176,6 +179,29 @@ static func _coracao(ci: CanvasItem, c: Vector2, r: float) -> void:
 			p.append(c + Vector2(x, y + 1.5) * r / 17.0 * float(camada[0]))
 		ci.draw_colored_polygon(p, _cor(camada[1]))
 	ci.draw_circle(c + Vector2(-0.4, -0.3) * r, r * 0.16, _cor(Color(1, 1, 1, 0.7)))
+
+
+## Meio coração (o que a ânfora quebrada pode soltar): só a metade esquerda.
+static func _meio_coracao(ci: CanvasItem, c: Vector2, r: float) -> void:
+	for camada: Array in [[1.14, CONTORNO], [1.0, VERMELHO]]:
+		var p := PackedVector2Array()
+		for i in 21:
+			var t := PI + PI * i / 20.0
+			var x := 16.0 * pow(sin(t), 3)
+			var y := -(13.0 * cos(t) - 5.0 * cos(2 * t) - 2.0 * cos(3 * t) - cos(4 * t))
+			p.append(c + Vector2(x * float(camada[0]) + (2.0 if camada[0] > 1.0 else 0.0), (y + 1.5) * float(camada[0])) * r / 17.0)
+		ci.draw_colored_polygon(p, _cor(camada[1]))
+	ci.draw_circle(c + Vector2(-0.45, -0.3) * r, r * 0.14, _cor(Color(1, 1, 1, 0.7)))
+
+
+## Tela cheia: moldura com as 4 setinhas apontando para os cantos.
+static func _tela_cheia(ci: CanvasItem, c: Vector2, r: float) -> void:
+	_poly(ci, c, r, [Vector2(-0.9, -0.65), Vector2(0.9, -0.65), Vector2(0.9, 0.65), Vector2(-0.9, 0.65)], Color("#1c2340"))
+	for sx: float in [-1.0, 1.0]:
+		for sy: float in [-1.0, 1.0]:
+			var q := Vector2(0.62 * sx, 0.4 * sy)
+			_poly(ci, c, r, [q, q - Vector2(0.38 * sx, 0), q - Vector2(0, 0.3 * sy)], OURO, false)
+			ci.draw_line(c + q * r, c + q * 0.35 * r, _cor(OURO), maxf(r * 0.12, 1.5))
 
 
 static func _novelo(ci: CanvasItem, c: Vector2, r: float, cheio: bool) -> void:
